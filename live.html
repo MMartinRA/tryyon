@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Probador Virtual — Cámara en Vivo</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:      #09090b;
+      --surface: #18181b;
+      --surface2:#222228;
+      --border:  #27272a;
+      --primary: #7c3aed;
+      --text:    #fafafa;
+      --muted:   #71717a;
+      --success: #10b981;
+      --warn:    #f59e0b;
+      --radius:  14px;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+      padding: 16px;
+    }
+
+    .nav {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 16px; max-width: 1280px;
+      margin-left: auto; margin-right: auto;
+    }
+
+    .back-link {
+      display: flex; align-items: center; gap: 6px;
+      color: var(--muted); text-decoration: none;
+      font-size: 0.85rem; font-weight: 500;
+      transition: color 0.15s;
+    }
+    .back-link:hover { color: var(--text); }
+
+    .nav-badge {
+      background: #3b0764; color: #c4b5fd;
+      font-size: 0.7rem; font-weight: 600;
+      padding: 3px 12px; border-radius: 99px;
+      letter-spacing: 0.5px; text-transform: uppercase;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr 320px;
+      gap: 16px; max-width: 1280px;
+      margin: 0 auto;
+    }
+
+    @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+
+    /* ─── Camera ─ */
+    .camera-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      display: flex; flex-direction: column;
+    }
+
+    .status-bar {
+      display: flex; align-items: center; gap: 8px;
+      padding: 10px 16px; border-bottom: 1px solid var(--border);
+      font-size: 0.8rem; color: var(--muted); min-height: 40px;
+    }
+
+    .dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: var(--muted); flex-shrink: 0; transition: background 0.3s;
+    }
+    .dot.on      { background: var(--success); box-shadow: 0 0 6px var(--success); }
+    .dot.loading { background: var(--warn); animation: blink 1s ease-in-out infinite; }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+    .video-wrap {
+      position: relative; flex: 1;
+      background: #000; overflow: hidden; min-height: 380px;
+    }
+
+    #webcam {
+      width: 100%; height: 100%;
+      object-fit: cover; transform: scaleX(-1); display: block;
+    }
+
+    #overlay, #skeleton {
+      position: absolute; inset: 0;
+      width: 100%; height: 100%; pointer-events: none;
+    }
+
+    #skeleton { opacity: 0; transition: opacity 0.3s; }
+    #skeleton.visible { opacity: 1; }
+
+    #cap { display: none; }
+
+    .fps-badge {
+      position: absolute; top: 10px; left: 10px;
+      background: rgba(0,0,0,0.55); color: var(--success);
+      font-size: 0.72rem; font-weight: 600;
+      padding: 3px 8px; border-radius: 6px;
+      font-family: monospace; display: none;
+    }
+    .fps-badge.visible { display: block; }
+
+    .guide-overlay {
+      position: absolute; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      pointer-events: none;
+    }
+    .guide-box {
+      border: 1px dashed rgba(255,255,255,0.2);
+      border-radius: 50% / 40%;
+      width: 55%; height: 88%;
+      transition: opacity 0.5s;
+    }
+    .guide-box.hidden { opacity: 0; }
+
+    .cam-controls {
+      display: flex; gap: 10px; padding: 12px 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    /* ─── Side ─ */
+    .side { display: flex; flex-direction: column; gap: 12px; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+
+    .card-title {
+      font-size: 0.72rem; font-weight: 600;
+      text-transform: uppercase; letter-spacing: 0.5px;
+      color: var(--muted); margin-bottom: 12px;
+    }
+
+    .steps { display: flex; gap: 6px; margin-bottom: 10px; }
+    .step  { flex:1; height:3px; border-radius:2px; background: var(--border); transition: background 0.3s; }
+    .step.done   { background: var(--success); }
+    .step.active { background: var(--primary); }
+
+    .step-desc { font-size: 0.8rem; color: var(--muted); line-height: 1.5; }
+    .step-desc strong { display: block; color: var(--text); margin-bottom: 3px; font-size: 0.85rem; }
+
+    .upload {
+      border: 2px dashed var(--border); border-radius: 10px;
+      height: 160px; display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      cursor: pointer; position: relative; overflow: hidden;
+      transition: border-color 0.2s;
+    }
+    .upload:hover { border-color: var(--primary); }
+    .upload input { position: absolute; inset:0; opacity:0; cursor:pointer; }
+    .upload img.prev {
+      position: absolute; inset:0; width:100%; height:100%;
+      object-fit: contain; padding: 6px;
+    }
+    .upload-text { font-size:0.78rem; color:var(--muted); text-align:center; line-height:1.6; }
+    .upload-text strong { display:block; color:var(--text); margin-bottom:3px; }
+
+    .pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pill {
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 99px; padding: 5px 12px;
+      font-size: 0.75rem; color: var(--muted);
+      cursor: pointer; transition: all 0.15s;
+    }
+    .pill:hover, .pill.active { background: var(--primary); border-color: var(--primary); color: white; }
+
+    .slider-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+    .slider-label { font-size: 0.75rem; color: var(--muted); min-width: 64px; }
+    input[type="range"] { flex:1; accent-color: var(--primary); height: 4px; }
+    .slider-val { font-size: 0.75rem; color: var(--text); min-width: 38px; text-align: right; }
+
+    .toggle-row {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 0.78rem; color: var(--muted); margin-top: 8px;
+    }
+    .toggle {
+      position: relative; width: 32px; height: 18px;
+      background: var(--border); border-radius: 9px;
+      cursor: pointer; transition: background 0.2s; flex-shrink: 0;
+    }
+    .toggle.on { background: var(--primary); }
+    .toggle::after {
+      content: ''; position: absolute; top: 2px; left: 2px;
+      width: 14px; height: 14px; background: white;
+      border-radius: 50%; transition: transform 0.2s;
+    }
+    .toggle.on::after { transform: translateX(14px); }
+
+    .ref-row { display: flex; align-items: center; gap: 10px; }
+    .ref-thumb {
+      width: 52px; height: 70px; border-radius: 8px;
+      object-fit: cover; border: 2px solid var(--success); flex-shrink: 0;
+    }
+    .ref-info { flex: 1; font-size: 0.78rem; }
+    .ref-info strong { display: block; color: var(--text); margin-bottom: 3px; }
+    .ref-info span { color: var(--muted); }
+
+    .model-progress { margin-top: 10px; height: 3px; background: var(--border); border-radius: 2px; overflow: hidden; }
+    .model-progress-bar { height: 100%; background: var(--primary); width: 0%; transition: width 0.5s ease; border-radius: 2px; }
+
+    .btn {
+      border: none; border-radius: 10px; padding: 10px 14px;
+      font-size: 0.875rem; font-weight: 600; cursor: pointer;
+      transition: all 0.15s; display: flex;
+      align-items: center; justify-content: center; gap: 6px; flex: 1;
+    }
+    .btn-primary  { background: var(--primary); color: white; }
+    .btn-primary:hover    { background: #6d28d9; }
+    .btn-primary:disabled { background: #3d3d4a; color: var(--muted); cursor: not-allowed; }
+    .btn-ghost { background: transparent; border: 1px solid var(--border); color: var(--muted); }
+    .btn-ghost:hover { background: var(--surface2); color: var(--text); }
+
+    .toast {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: #450a0a; border: 1px solid #b91c1c; color: #fca5a5;
+      border-radius: 10px; padding: 12px 20px; font-size: 0.85rem;
+      opacity: 0; pointer-events: none; transition: opacity 0.3s;
+      z-index: 999; max-width: 90vw; text-align: center;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+
+<div class="nav">
+  <a class="back-link" href="home.html">← Inicio</a>
+  <span class="nav-badge">📷 Cámara en vivo</span>
+</div>
+
+<div class="layout">
+
+  <!-- CÁMARA -->
+  <div class="camera-panel">
+    <div class="status-bar">
+      <div class="dot" id="dot"></div>
+      <span id="status-txt">Iniciando cámara...</span>
+    </div>
+
+    <div class="video-wrap">
+      <video id="webcam" autoplay playsinline muted></video>
+      <canvas id="overlay"></canvas>
+      <canvas id="skeleton"></canvas>
+      <canvas id="cap"></canvas>
+      <div class="guide-overlay">
+        <div class="guide-box" id="guide"></div>
+      </div>
+      <div class="fps-badge" id="fps">0 fps</div>
+    </div>
+
+    <div class="cam-controls">
+      <button class="btn btn-ghost" id="btn-cam" onclick="toggleCam()">⏸ Pausar</button>
+      <button class="btn btn-primary" id="btn-cap" onclick="captureAndRun()" disabled>
+        📸 Capturar y probarse
+      </button>
+    </div>
+  </div>
+
+  <!-- PANEL LATERAL -->
+  <div class="side">
+
+    <div class="card">
+      <div class="steps">
+        <div class="step active" id="s1"></div>
+        <div class="step"        id="s2"></div>
+        <div class="step"        id="s3"></div>
+      </div>
+      <div class="step-desc" id="step-desc">
+        <strong>Paso 1 — Subí la prenda</strong>
+        Cargá la imagen de la ropa con fondo blanco.
+      </div>
+    </div>
+
+    <div class="card">
+      <p class="card-title">👕 Prenda</p>
+      <div class="upload" id="g-drop">
+        <input type="file" id="g-input" accept="image/*" />
+        <div class="upload-text" id="g-txt">
+          <strong>Subir prenda</strong>
+          JPG · PNG · Fondo blanco
+        </div>
+        <img class="prev" id="g-prev" src="" alt="" style="display:none" />
+      </div>
+      <div style="margin-top:12px">
+        <p class="card-title" style="margin-bottom:8px">Tipo de prenda</p>
+        <div class="pills">
+          <span class="pill active" onclick="setCategory('upper_body',this)">Remera / campera</span>
+          <span class="pill" onclick="setCategory('lower_body',this)">Pantalón / falda</span>
+          <span class="pill" onclick="setCategory('dresses',this)">Vestido</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <p class="card-title">🎛 Ajuste de overlay</p>
+      <div class="slider-row">
+        <span class="slider-label">Opacidad</span>
+        <input type="range" id="sl-op" min="0" max="100" value="88"
+               oninput="cfg.opacity=this.value/100;document.getElementById('vl-op').textContent=this.value+'%'">
+        <span class="slider-val" id="vl-op">88%</span>
+      </div>
+      <div class="slider-row">
+        <span class="slider-label">Escala</span>
+        <input type="range" id="sl-sc" min="60" max="150" value="100"
+               oninput="cfg.scale=this.value/100;document.getElementById('vl-sc').textContent=this.value+'%'">
+        <span class="slider-val" id="vl-sc">100%</span>
+      </div>
+      <div class="slider-row">
+        <span class="slider-label">Vertical</span>
+        <input type="range" id="sl-oy" min="-120" max="120" value="0"
+               oninput="cfg.offsetY=parseInt(this.value);document.getElementById('vl-oy').textContent=this.value+'px'">
+        <span class="slider-val" id="vl-oy">0px</span>
+      </div>
+      <div class="slider-row">
+        <span class="slider-label">Pasos IA</span>
+        <input type="range" id="sl-st" min="10" max="50" value="30"
+               oninput="cfg.steps=parseInt(this.value);document.getElementById('vl-st').textContent=this.value">
+        <span class="slider-val" id="vl-st">30</span>
+      </div>
+      <div class="toggle-row">
+        <span>Mostrar skeleton de pose</span>
+        <div class="toggle" id="tgl-sk" onclick="toggleSkeleton()"></div>
+      </div>
+    </div>
+
+    <div class="card" id="model-card" style="display:none">
+      <p class="card-title">⚡ Modelo</p>
+      <div class="ref-row">
+        <img class="ref-thumb" id="ref-img" src="" alt="" />
+        <div class="ref-info">
+          <strong id="model-lbl">Procesando...</strong>
+          <span id="model-sub">IDM-VTON generando imagen</span>
+        </div>
+      </div>
+      <div class="model-progress">
+        <div class="model-progress-bar" id="mpb"></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js" crossorigin="anonymous"></script>
+
+<script>
+const API = "http://localhost:8000";
+
+const cfg = { opacity: 0.88, scale: 1.0, offsetY: 0, steps: 30, showSkeleton: false };
+
+let category = "upper_body", garmentFile = null;
+let camRunning = false, stream = null;
+let resultImg = null, refPose = null, curPose = null;
+let fpsFrames = 0, fpsLast = Date.now();
+
+const webcam   = document.getElementById("webcam");
+const ovCanvas = document.getElementById("overlay");
+const skCanvas = document.getElementById("skeleton");
+const capCanvas= document.getElementById("cap");
+const ovCtx    = ovCanvas.getContext("2d");
+const skCtx    = skCanvas.getContext("2d");
+const capCtx   = capCanvas.getContext("2d");
+
+// ─── CÁMARA ───────────────────────────────────────────────────
+async function startCam() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 720 }, height: { ideal: 960 }, facingMode: "user" },
+      audio: false,
+    });
+    webcam.srcObject = stream;
+    await new Promise(r => webcam.onloadedmetadata = r);
+    webcam.play();
+
+    const W = webcam.videoWidth, H = webcam.videoHeight;
+    [ovCanvas, skCanvas, capCanvas].forEach(c => { c.width = W; c.height = H; });
+
+    camRunning = true;
+    setDot("on", "Cámara activa — posicionáte frente a ella");
+    document.getElementById("btn-cam").textContent = "⏸ Pausar";
+    document.getElementById("btn-cap").disabled = !garmentFile;
+
+    initPose();
+    requestAnimationFrame(renderLoop);
+  } catch (e) {
+    setDot("", "Sin acceso a la cámara: " + e.message);
+  }
+}
+
+function toggleCam() {
+  if (camRunning) {
+    stream.getTracks().forEach(t => t.stop());
+    webcam.srcObject = null; camRunning = false;
+    document.getElementById("btn-cam").textContent = "▶ Reanudar";
+    setDot("", "Cámara pausada");
+  } else { startCam(); }
+}
+
+// ─── RENDER LOOP ───────────────────────────────────────────────
+function renderLoop() {
+  requestAnimationFrame(renderLoop);
+  if (!camRunning) return;
+
+  fpsFrames++;
+  const now = Date.now();
+  if (now - fpsLast >= 1000) {
+    document.getElementById("fps").textContent = fpsFrames + " fps";
+    fpsFrames = 0; fpsLast = now;
+  }
+
+  ovCtx.clearRect(0, 0, ovCanvas.width, ovCanvas.height);
+  if (resultImg && refPose && curPose) drawHybridOverlay();
+}
+
+// ─── MEDIAPIPE ─────────────────────────────────────────────────
+let pose = null, lastPoseTime = 0;
+
+function initPose() {
+  if (typeof Pose === "undefined") return;
+
+  pose = new Pose({
+    locateFile: f => "https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/" + f,
+  });
+  pose.setOptions({
+    modelComplexity: 1, smoothLandmarks: true,
+    enableSegmentation: false,
+    minDetectionConfidence: 0.55, minTrackingConfidence: 0.5,
+  });
+  pose.onResults(res => {
+    curPose = res.poseLandmarks || null;
+    if (cfg.showSkeleton && curPose) drawSkeleton(curPose);
+    else skCtx.clearRect(0, 0, skCanvas.width, skCanvas.height);
+  });
+
+  (function loop() {
+    const now = Date.now();
+    if (camRunning && now - lastPoseTime > 50) {
+      pose.send({ image: webcam }); lastPoseTime = now;
+    }
+    setTimeout(loop, 50);
+  })();
+}
+
+// ─── OVERLAY HÍBRIDO ───────────────────────────────────────────
+function drawHybridOverlay() {
+  const W = ovCanvas.width, H = ovCanvas.height;
+  const t = computeTransform(refPose, curPose, W, H);
+
+  ovCtx.save();
+  ovCtx.globalAlpha = cfg.opacity;
+  ovCtx.translate(W, 0);
+  ovCtx.scale(-1, 1);
+  ovCtx.translate(t.cx, t.cy + cfg.offsetY);
+  ovCtx.rotate(t.angle);
+  ovCtx.scale(t.scale * cfg.scale, t.scale * cfg.scale);
+
+  const iw = resultImg.naturalWidth  || resultImg.width;
+  const ih = resultImg.naturalHeight || resultImg.height;
+  ovCtx.drawImage(resultImg, -iw / 2, -ih / 2, iw, ih);
+  ovCtx.restore();
+
+  document.getElementById("fps").classList.add("visible");
+}
+
+function computeTransform(ref, cur, W, H) {
+  const visible = lm => lm && lm.visibility > 0.4;
+  const rLS = ref[11], rRS = ref[12];
+  const cLS = cur[11], cRS = cur[12];
+
+  if (!visible(cLS) || !visible(cRS)) return { cx: W/2, cy: H*0.38, scale: 1, angle: 0 };
+
+  const cx = ((cLS.x + cRS.x) / 2) * W;
+  const cy = ((cLS.y + cRS.y) / 2) * H;
+
+  const refW  = Math.abs(rRS.x - rLS.x) * W;
+  const curW  = Math.abs(cRS.x - cLS.x) * W;
+  const scale = refW > 8 ? curW / refW : 1;
+
+  const refA = Math.atan2((rRS.y - rLS.y) * H, (rRS.x - rLS.x) * W);
+  const curA = Math.atan2((cRS.y - cLS.y) * H, (cRS.x - cLS.x) * W);
+
+  return { cx, cy, scale, angle: curA - refA };
+}
+
+// ─── SKELETON ──────────────────────────────────────────────────
+const CONN = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[24,26],[25,27],[26,28]];
+
+function drawSkeleton(lms) {
+  const W = skCanvas.width, H = skCanvas.height;
+  skCtx.clearRect(0, 0, W, H);
+  skCtx.save();
+  skCtx.translate(W, 0); skCtx.scale(-1, 1);
+  skCtx.strokeStyle = "rgba(124,58,237,0.85)"; skCtx.lineWidth = 2;
+  for (const [a, b] of CONN) {
+    const lA = lms[a], lB = lms[b];
+    if (!lA || !lB || lA.visibility < 0.3 || lB.visibility < 0.3) continue;
+    skCtx.beginPath(); skCtx.moveTo(lA.x*W, lA.y*H); skCtx.lineTo(lB.x*W, lB.y*H); skCtx.stroke();
+  }
+  skCtx.fillStyle = "#a78bfa";
+  for (const lm of lms) {
+    if (!lm || lm.visibility < 0.3) continue;
+    skCtx.beginPath(); skCtx.arc(lm.x*W, lm.y*H, 3, 0, Math.PI*2); skCtx.fill();
+  }
+  skCtx.restore();
+}
+
+// ─── CAPTURA Y MODELO ──────────────────────────────────────────
+async function captureAndRun() {
+  if (!garmentFile || !camRunning) return;
+  capCtx.drawImage(webcam, 0, 0, capCanvas.width, capCanvas.height);
+  refPose = curPose ? curPose.map(lm => ({ ...lm })) : null;
+  document.getElementById("ref-img").src = capCanvas.toDataURL("image/jpeg", 0.85);
+  document.getElementById("model-card").style.display = "block";
+  document.getElementById("guide").classList.add("hidden");
+  setStep(2);
+  setDot("loading", "Enviando al modelo IDM-VTON...");
+  document.getElementById("btn-cap").disabled = true;
+  animateProgress();
+  capCanvas.toBlob(async blob => {
+    await callModel(new File([blob], "frame.jpg", { type: "image/jpeg" }));
+  }, "image/jpeg", 0.92);
+}
+
+function animateProgress() {
+  const bar = document.getElementById("mpb");
+  let v = 0;
+  bar._iv = setInterval(() => {
+    v += v < 80 ? 1.2 : 0.15;
+    if (v >= 99) { clearInterval(bar._iv); return; }
+    bar.style.width = v + "%";
+  }, 400);
+}
+
+async function callModel(personFile) {
+  const fd = new FormData();
+  fd.append("person_image",  personFile);
+  fd.append("garment_image", garmentFile);
+  fd.append("category",      category);
+  fd.append("denoise_steps", cfg.steps);
+  fd.append("seed",          42);
+  document.getElementById("model-lbl").textContent = "Generando con IDM-VTON...";
+  document.getElementById("model-sub").textContent = cfg.steps + " pasos de difusión";
+
+  try {
+    const res  = await fetch(API + "/api/tryon", { method: "POST", body: fd });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.detail); }
+    const data = await res.json();
+    if (!data.success) throw new Error("Respuesta inválida.");
+
+    clearInterval(document.getElementById("mpb")._iv);
+    document.getElementById("mpb").style.width = "100%";
+
+    resultImg = new Image();
+    resultImg.onload = () => {
+      setDot("on", "✅ Overlay activo — moviéndote se ajusta en tiempo real");
+      document.getElementById("model-lbl").textContent = "✅ Listo";
+      document.getElementById("model-sub").textContent = "Tracking de pose activo (~20fps)";
+      setStep(3);
+    };
+    resultImg.src = data.result;
+  } catch (err) {
+    showToast("Error: " + err.message);
+    setDot("", "Error al procesar.");
+    document.getElementById("model-lbl").textContent = "Error";
+    document.getElementById("model-sub").textContent = err.message;
+  } finally {
+    document.getElementById("btn-cap").disabled = false;
+  }
+}
+
+// ─── GARMENT UPLOAD ────────────────────────────────────────────
+const gInput = document.getElementById("g-input");
+const gDrop  = document.getElementById("g-drop");
+const gPrev  = document.getElementById("g-prev");
+
+gInput.addEventListener("change", () => { if (gInput.files[0]) handleGarment(gInput.files[0]); });
+gDrop.addEventListener("dragover", e => { e.preventDefault(); gDrop.style.borderColor = "var(--primary)"; });
+gDrop.addEventListener("dragleave", () => gDrop.style.borderColor = "");
+gDrop.addEventListener("drop", e => { e.preventDefault(); gDrop.style.borderColor = ""; if (e.dataTransfer.files[0]) handleGarment(e.dataTransfer.files[0]); });
+
+function handleGarment(file) {
+  if (!file || !file.type.startsWith("image/")) return;
+  garmentFile = file;
+  const r = new FileReader();
+  r.onload = e => { gPrev.src = e.target.result; gPrev.style.display = "block"; document.getElementById("g-txt").style.display = "none"; };
+  r.readAsDataURL(file);
+  document.getElementById("btn-cap").disabled = !camRunning;
+  if (camRunning) setStep(2);
+}
+
+// ─── UI HELPERS ────────────────────────────────────────────────
+function setDot(type, msg) {
+  const d = document.getElementById("dot");
+  d.className = "dot" + (type ? " " + type : "");
+  document.getElementById("status-txt").textContent = msg;
+}
+
+function setStep(n) {
+  for (let i = 1; i <= 3; i++) {
+    document.getElementById("s"+i).className = "step" + (i<n?" done":i===n?" active":"");
+  }
+  const D = {
+    1: "<strong>Paso 1 — Subí la prenda</strong>Cargá la imagen de la ropa con fondo blanco.",
+    2: "<strong>Paso 2 — Capturá tu pose</strong>Parate frente a la cámara y presioná el botón.",
+    3: "<strong>Paso 3 — ¡Listo!</strong>Moviéndote el overlay se ajusta en tiempo real.",
+  };
+  document.getElementById("step-desc").innerHTML = D[n] || "";
+}
+
+function setCategory(cat, el) {
+  category = cat;
+  document.querySelectorAll(".pill").forEach(p => p.classList.remove("active"));
+  el.classList.add("active");
+}
+
+function toggleSkeleton() {
+  const tgl = document.getElementById("tgl-sk");
+  cfg.showSkeleton = !cfg.showSkeleton;
+  tgl.classList.toggle("on", cfg.showSkeleton);
+  document.getElementById("skeleton").classList.toggle("visible", cfg.showSkeleton);
+  if (!cfg.showSkeleton) skCtx.clearRect(0, 0, skCanvas.width, skCanvas.height);
+}
+
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 4000);
+}
+
+// ─── INIT ──────────────────────────────────────────────────────
+startCam();
+</script>
+</body>
+</html>

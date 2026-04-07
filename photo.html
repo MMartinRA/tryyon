@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Probador Virtual — Modo Foto</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #f4f4f5;
+      --surface:  #ffffff;
+      --border:   #e4e4e7;
+      --primary:  #6d28d9;
+      --primary-hover: #5b21b6;
+      --text:     #18181b;
+      --text-muted: #71717a;
+      --radius:   12px;
+      --shadow:   0 2px 12px rgba(0,0,0,0.07);
+    }
+
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 24px 16px 48px;
+    }
+
+    .app { max-width: 1100px; margin: 0 auto; }
+
+    /* ─── Nav ─ */
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 32px;
+    }
+
+    .back-link {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 0.875rem;
+      font-weight: 500;
+      transition: color 0.15s;
+    }
+
+    .back-link:hover { color: var(--text); }
+
+    .nav-badge {
+      background: #ede9fe;
+      color: #5b21b6;
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 3px 12px;
+      border-radius: 99px;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+    }
+
+    header { text-align: center; margin-bottom: 36px; }
+    header h1 { font-size: 2rem; font-weight: 700; letter-spacing: -0.5px; }
+    header p  { color: var(--text-muted); margin-top: 8px; }
+
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 24px;
+    }
+
+    .card-title {
+      font-size: 0.85rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--text-muted);
+      margin-bottom: 14px;
+    }
+
+    .upload-area {
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      height: 260px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .upload-area:hover        { border-color: var(--primary); background: #f5f3ff; }
+    .upload-area.drag-over   { border-color: var(--primary); background: #ede9fe; }
+
+    .upload-area input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+    .upload-area img.preview {
+      position: absolute; inset: 0;
+      width: 100%; height: 100%;
+      object-fit: contain; padding: 8px;
+    }
+
+    .upload-icon  { font-size: 2.5rem; margin-bottom: 10px; }
+    .upload-text  { font-size: 0.875rem; color: var(--text-muted); text-align: center; line-height: 1.5; }
+    .upload-text strong { display: block; color: var(--text); font-size: 0.95rem; margin-bottom: 4px; }
+
+    .controls-row {
+      display: flex; gap: 16px; flex-wrap: wrap;
+      align-items: flex-end; margin-top: 20px;
+    }
+
+    .field { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 160px; }
+
+    label { font-size: 0.825rem; font-weight: 600; color: var(--text-muted); }
+
+    select, input[type="number"] {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 0.9rem;
+      background: var(--surface);
+      color: var(--text);
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    select:focus, input[type="number"]:focus { border-color: var(--primary); }
+
+    .btn-primary {
+      background: var(--primary);
+      color: white;
+      border: none;
+      border-radius: 10px;
+      padding: 13px 32px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      width: 100%;
+      margin-top: 20px;
+      transition: background 0.2s, transform 0.1s;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+    }
+
+    .btn-primary:hover    { background: var(--primary-hover); }
+    .btn-primary:active   { transform: scale(0.99); }
+    .btn-primary:disabled { background: #a1a1aa; cursor: not-allowed; transform: none; }
+
+    .result-card { grid-column: 1 / -1; text-align: center; display: none; }
+    .result-card.visible { display: block; }
+
+    .result-img-wrap { position: relative; display: inline-block; margin-top: 12px; }
+    .result-img-wrap img {
+      max-height: 500px; max-width: 100%;
+      border-radius: 10px; box-shadow: 0 4px 24px rgba(0,0,0,0.12);
+    }
+
+    .btn-download {
+      display: inline-block; margin-top: 16px;
+      padding: 10px 24px; background: #18181b;
+      color: white; border-radius: 8px;
+      text-decoration: none; font-size: 0.9rem; font-weight: 600;
+    }
+
+    .loading-overlay {
+      display: none; position: fixed; inset: 0;
+      background: rgba(0,0,0,0.5);
+      z-index: 100; align-items: center; justify-content: center;
+      flex-direction: column; gap: 16px;
+    }
+    .loading-overlay.active { display: flex; }
+
+    .spinner {
+      width: 52px; height: 52px;
+      border: 5px solid rgba(255,255,255,0.3);
+      border-top-color: white;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .loading-text    { color: white; font-size: 1rem; font-weight: 500; }
+    .loading-subtext { color: rgba(255,255,255,0.7); font-size: 0.85rem; }
+
+    .error-msg {
+      display: none; background: #fef2f2; border: 1px solid #fecaca;
+      color: #b91c1c; border-radius: 8px;
+      padding: 12px 16px; font-size: 0.9rem; margin-top: 12px;
+    }
+    .error-msg.visible { display: block; }
+
+    .tips {
+      background: #f0fdf4; border: 1px solid #bbf7d0;
+      border-radius: 10px; padding: 16px 20px;
+      font-size: 0.85rem; color: #166534;
+      line-height: 1.7; grid-column: 1 / -1;
+    }
+    .tips strong { display: block; margin-bottom: 4px; }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <div class="nav">
+    <a class="back-link" href="home.html">← Volver al inicio</a>
+    <span class="nav-badge">Modo Foto</span>
+  </div>
+
+  <header>
+    <h1>🖼️ Probador Virtual — Foto</h1>
+    <p>Subí tu foto y la prenda. IDM-VTON genera una imagen fotorrealista.</p>
+  </header>
+
+  <div class="grid">
+
+    <div class="card">
+      <p class="card-title">📷 Tu foto</p>
+      <div class="upload-area" id="person-drop">
+        <input type="file" id="person-input" accept="image/jpeg,image/png,image/webp" />
+        <div class="upload-icon">🧍</div>
+        <div class="upload-text">
+          <strong>Subir foto</strong>
+          Arrastrá o hacé clic<br><small>JPG · PNG · Cuerpo completo</small>
+        </div>
+        <img class="preview" id="person-preview" alt="" style="display:none" />
+      </div>
+    </div>
+
+    <div class="card">
+      <p class="card-title">👕 Prenda</p>
+      <div class="upload-area" id="garment-drop">
+        <input type="file" id="garment-input" accept="image/jpeg,image/png,image/webp" />
+        <div class="upload-icon">🧣</div>
+        <div class="upload-text">
+          <strong>Subir prenda</strong>
+          Arrastrá o hacé clic<br><small>JPG · PNG · Fondo blanco</small>
+        </div>
+        <img class="preview" id="garment-preview" alt="" style="display:none" />
+      </div>
+    </div>
+
+    <div class="card" style="grid-column: 1 / -1;">
+      <p class="card-title">⚙️ Configuración</p>
+      <div class="controls-row">
+        <div class="field">
+          <label for="category">Tipo de prenda</label>
+          <select id="category">
+            <option value="upper_body">Parte superior (remeras, camperas...)</option>
+            <option value="lower_body">Parte inferior (pantalones, faldas...)</option>
+            <option value="dresses">Vestidos / Enterizos</option>
+          </select>
+        </div>
+        <div class="field" style="max-width: 160px;">
+          <label for="steps">Calidad (pasos)</label>
+          <input type="number" id="steps" value="30" min="10" max="50" />
+        </div>
+        <div class="field" style="max-width: 160px;">
+          <label for="seed">Semilla</label>
+          <input type="number" id="seed" value="42" min="0" max="99999" />
+        </div>
+      </div>
+      <div id="error-msg" class="error-msg"></div>
+      <button class="btn-primary" id="submit-btn" onclick="runTryOn()">
+        ✨ Probar prenda ahora
+      </button>
+    </div>
+
+    <div class="card result-card" id="result-card">
+      <p class="card-title">🎉 Resultado</p>
+      <div class="result-img-wrap">
+        <img id="result-img" src="" alt="Resultado del try-on" />
+      </div>
+      <br>
+      <a id="download-link" class="btn-download" download="probador-resultado.png">
+        ⬇ Descargar imagen
+      </a>
+    </div>
+
+    <div class="tips">
+      <strong>💡 Tips para mejores resultados</strong>
+      · Foto de cuerpo completo, de frente, sobre fondo simple y buena iluminación.<br>
+      · La prenda idealmente en fondo blanco (el sistema la recorta automáticamente).<br>
+      · Más pasos = mejor calidad pero más tiempo (~60s en HuggingFace gratuito).
+    </div>
+
+  </div>
+</div>
+
+<div class="loading-overlay" id="loading">
+  <div class="spinner"></div>
+  <p class="loading-text">Generando try-on...</p>
+  <p class="loading-subtext" id="loading-sub">El modelo de difusión está procesando tu imagen</p>
+</div>
+
+<script>
+  const API_BASE = "http://localhost:8000";
+  let personFile = null;
+  let garmentFile = null;
+
+  function setupUpload(dropId, inputId, previewId, onFile) {
+    const drop    = document.getElementById(dropId);
+    const input   = document.getElementById(inputId);
+    const preview = document.getElementById(previewId);
+
+    input.addEventListener("change", () => { if (input.files[0]) handle(input.files[0]); });
+    drop.addEventListener("dragover",  e => { e.preventDefault(); drop.classList.add("drag-over"); });
+    drop.addEventListener("dragleave", () => drop.classList.remove("drag-over"));
+    drop.addEventListener("drop", e => {
+      e.preventDefault(); drop.classList.remove("drag-over");
+      if (e.dataTransfer.files[0]) handle(e.dataTransfer.files[0]);
+    });
+
+    function handle(file) {
+      onFile(file);
+      const r = new FileReader();
+      r.onload = e => {
+        preview.src = e.target.result;
+        preview.style.display = "block";
+        drop.querySelector(".upload-icon").style.display = "none";
+        drop.querySelector(".upload-text").style.display = "none";
+      };
+      r.readAsDataURL(file);
+    }
+  }
+
+  setupUpload("person-drop",  "person-input",  "person-preview",  f => personFile  = f);
+  setupUpload("garment-drop", "garment-input", "garment-preview", f => garmentFile = f);
+
+  async function runTryOn() {
+    if (!personFile)  return showError("Por favor subí tu foto primero.");
+    if (!garmentFile) return showError("Por favor subí la imagen de la prenda.");
+    hideError();
+
+    const fd = new FormData();
+    fd.append("person_image",  personFile);
+    fd.append("garment_image", garmentFile);
+    fd.append("category",      document.getElementById("category").value);
+    fd.append("denoise_steps", document.getElementById("steps").value);
+    fd.append("seed",          document.getElementById("seed").value);
+
+    document.getElementById("loading").classList.add("active");
+    document.getElementById("submit-btn").disabled = true;
+    document.getElementById("result-card").classList.remove("visible");
+
+    const msgs = [
+      "Analizando la pose corporal...",
+      "Procesando la prenda...",
+      "Ejecutando modelo IDM-VTON...",
+      "Sintetizando imagen final...",
+    ];
+    let i = 0;
+    const interval = setInterval(() => {
+      document.getElementById("loading-sub").textContent = msgs[i++ % msgs.length];
+    }, 5000);
+
+    try {
+      const res = await fetch(`${API_BASE}/api/tryon`, { method: "POST", body: fd });
+      if (!res.ok) { const e = await res.json(); throw new Error(e.detail || `HTTP ${res.status}`); }
+      const data = await res.json();
+      if (!data.success) throw new Error("Error inesperado del servidor.");
+
+      document.getElementById("result-img").src       = data.result;
+      document.getElementById("download-link").href   = data.result;
+      document.getElementById("result-card").classList.add("visible");
+      document.getElementById("result-card").scrollIntoView({ behavior: "smooth" });
+    } catch (err) {
+      showError(`Error: ${err.message}`);
+    } finally {
+      clearInterval(interval);
+      document.getElementById("loading").classList.remove("active");
+      document.getElementById("submit-btn").disabled = false;
+    }
+  }
+
+  function showError(msg) {
+    const el = document.getElementById("error-msg");
+    el.textContent = msg; el.classList.add("visible");
+  }
+  function hideError() {
+    document.getElementById("error-msg").classList.remove("visible");
+  }
+</script>
+</body>
+</html>
